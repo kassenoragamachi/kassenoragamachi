@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>おらが町合戦</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+  :root{
+    --sumi:#1a1410;--kuro:#0d0a07;--washi:#f2e9d8;--washi-dim:#d8c9a8;
+    --shu:#c0392b;--shu-bright:#e74c3c;--kin:#c9a227;--kin-bright:#e8c34a;
+    --ai:#2c3e50;--matsu:#4a5d3a;--line:rgba(201,162,39,.28);
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;background:var(--kuro);
+    color:var(--washi);overflow-x:hidden;-webkit-font-smoothing:antialiased}
+  .stage{min-height:100vh;display:flex;flex-direction:column;
+    background:
+      radial-gradient(circle at 20% 10%, rgba(192,57,43,.10), transparent 40%),
+      radial-gradient(circle at 80% 90%, rgba(44,62,80,.18), transparent 45%),
+      repeating-linear-gradient(0deg, transparent, transparent 38px, rgba(201,162,39,.025) 39px),
+      var(--sumi);}
+  .screen{display:none;flex-direction:column;flex:1;padding:24px 20px 32px;animation:fade .5s ease}
+  .screen.active{display:flex}
+  /* region screen needs to manage its own height for the map */
+  #s-region.active{display:flex}
+  @keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+
+  .crest{text-align:center;margin-bottom:8px}
+  .crest .banner{display:inline-block;font-size:11px;letter-spacing:.6em;color:var(--kin);
+    padding:4px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);
+    margin-bottom:14px;text-indent:.6em}
+  .crest h1{font-size:42px;font-weight:900;letter-spacing:.08em;line-height:1.1;color:var(--washi);
+    text-shadow:0 2px 0 var(--shu), 0 0 24px rgba(192,57,43,.4)}
+  .crest h1 .han{color:var(--shu-bright)}
+  .crest .sub{margin-top:10px;font-size:12.5px;color:var(--washi-dim);letter-spacing:.18em}
+
+  .intro-body{flex:1;display:flex;flex-direction:column;justify-content:center;gap:22px;text-align:center}
+  .seal{width:108px;height:108px;margin:0 auto;border:2px solid var(--kin);border-radius:50%;
+    display:flex;align-items:center;justify-content:center;position:relative;
+    box-shadow:0 0 0 5px var(--sumi), 0 0 0 6px var(--line), 0 0 30px rgba(201,162,39,.25)}
+  .seal::after{content:"";position:absolute;inset:8px;border:1px solid var(--line);border-radius:50%}
+  .seal span{font-size:40px;color:var(--shu-bright);font-weight:900}
+  .pitch{font-size:14.5px;line-height:2;color:var(--washi-dim);padding:0 4px}
+  .pitch b{color:var(--kin-bright);font-weight:700}
+
+  .btn{display:block;width:100%;border:none;cursor:pointer;font-family:inherit;font-size:17px;
+    font-weight:700;letter-spacing:.08em;padding:17px;border-radius:2px;color:var(--washi);
+    background:linear-gradient(180deg,var(--shu-bright),var(--shu));
+    box-shadow:0 4px 0 #7d231a, 0 6px 14px rgba(0,0,0,.4);transition:transform .08s, box-shadow .08s;position:relative}
+  .btn:active{transform:translateY(3px);box-shadow:0 1px 0 #7d231a,0 3px 8px rgba(0,0,0,.4)}
+  .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--kin);box-shadow:none;
+    font-size:14px;font-weight:600;padding:14px}
+  .btn.ghost:active{transform:translateY(1px);background:rgba(201,162,39,.06)}
+  .btn.gold{background:linear-gradient(180deg,var(--kin-bright),var(--kin));color:var(--kuro);
+    box-shadow:0 4px 0 #8a6f15,0 6px 14px rgba(0,0,0,.4)}
+  .btn.gold:active{box-shadow:0 1px 0 #8a6f15,0 3px 8px rgba(0,0,0,.4)}
+  .btn:disabled{opacity:.4;pointer-events:none}
+
+  .step-head{margin-bottom:22px}
+  .step-head .eyebrow{font-size:11px;letter-spacing:.5em;color:var(--shu-bright);text-indent:.5em}
+  .step-head h2{font-size:25px;font-weight:800;margin-top:10px;letter-spacing:.04em}
+  .step-head p{font-size:13px;color:var(--washi-dim);margin-top:8px;line-height:1.7}
+  .progress{display:flex;gap:6px;margin:18px 0 4px}
+  .progress i{flex:1;height:3px;background:rgba(242,233,216,.12);border-radius:2px}
+  .progress i.on{background:var(--kin)}
+
+  label.fld{display:block;font-size:13px;color:var(--kin);letter-spacing:.1em;margin-bottom:9px}
+  input.txt{width:100%;font-family:inherit;font-size:18px;color:var(--washi);
+    background:rgba(242,233,216,.04);border:1px solid var(--line);border-radius:2px;padding:15px 14px;outline:none}
+  input.txt:focus{border-color:var(--kin);background:rgba(201,162,39,.07)}
+  input.txt::placeholder{color:rgba(216,201,168,.35)}
+  .field{margin-bottom:24px}
+
+  .choices{display:flex;flex-direction:column;gap:11px}
+  .choice{display:flex;align-items:center;gap:14px;cursor:pointer;border:1px solid var(--line);
+    border-radius:2px;padding:16px 15px;background:rgba(242,233,216,.03);transition:.12s}
+  .choice:active{transform:scale(.99)}
+  .choice.sel{border-color:var(--kin);background:rgba(201,162,39,.1);box-shadow:inset 0 0 0 1px var(--kin)}
+  .choice .num{width:34px;height:34px;flex:none;border-radius:50%;border:1px solid var(--shu);
+    color:var(--shu-bright);display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:800}
+  .choice.sel .num{background:var(--shu);color:var(--washi);border-color:var(--shu)}
+  .choice .t1{font-size:16px;font-weight:700}
+  .choice .t2{font-size:11.5px;color:var(--washi-dim);margin-top:2px;letter-spacing:.04em}
+
+  /* region: map + list share this screen */
+  .region-note{font-size:12px;color:var(--washi-dim);margin-bottom:12px;line-height:1.6;
+    border-left:2px solid var(--shu);padding-left:10px}
+  #map-wrap{display:none;flex-direction:column;flex:1;min-height:300px}
+  #map-wrap.on{display:flex}
+  #map{flex:1;min-height:280px;border:1px solid var(--line);border-radius:2px;background:#1a1410}
+  .leaflet-container{background:#1a1410;font-family:inherit}
+  .leaflet-control-attribution{font-size:9px;background:rgba(13,10,7,.7);color:#777}
+  .leaflet-control-attribution a{color:#999}
+  .leaflet-bar a{background:var(--sumi);color:var(--kin);border-color:var(--line)}
+  .town-tip{background:rgba(13,10,7,.85);border:1px solid var(--line);color:var(--washi);
+    font-family:inherit;font-size:11px;border-radius:2px;padding:2px 6px}
+  .town-tip::before{display:none}
+  .map-verdict{margin-top:12px;text-align:center;min-height:46px}
+  .map-verdict .t{font-size:12px;color:var(--washi-dim)}
+  .map-verdict .a{font-size:22px;font-weight:900;color:var(--kin-bright);margin-top:2px;
+    text-shadow:0 0 16px rgba(201,162,39,.35)}
+
+  .regions{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}
+  #list-wrap{display:none;flex:1}
+  #list-wrap.on{display:block}
+  .region{cursor:pointer;border:1px solid var(--line);border-radius:2px;padding:14px 12px;
+    background:rgba(242,233,216,.03);transition:.12s;text-align:center}
+  .region:active{transform:scale(.98)}
+  .region.sel{border-color:var(--kin);background:rgba(201,162,39,.12);box-shadow:inset 0 0 0 1px var(--kin)}
+  .region .rn{font-size:15px;font-weight:700}
+
+  .verdict{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:18px}
+  .verdict .ribbon{font-size:12px;letter-spacing:.4em;color:var(--shu-bright)}
+  .verdict .army{font-size:40px;font-weight:900;color:var(--kin-bright);letter-spacing:.05em;
+    text-shadow:0 0 24px rgba(201,162,39,.4);line-height:1.2}
+  .verdict .who{font-size:15px;color:var(--washi-dim);line-height:1.9}
+  .verdict .who b{color:var(--washi)}
+  .stamp{width:96px;height:96px;border:3px solid var(--shu);color:var(--shu-bright);border-radius:8px;
+    display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:900;
+    transform:rotate(-9deg);box-shadow:0 0 18px rgba(192,57,43,.4)}
+
+  .rank-totals{display:flex;justify-content:space-around;text-align:center;margin-bottom:20px;
+    border:1px solid var(--line);border-radius:2px;padding:14px 0}
+  .rank-totals .v{font-size:26px;font-weight:900;color:var(--kin-bright)}
+  .rank-totals .l{font-size:10.5px;color:var(--washi-dim);letter-spacing:.2em;margin-top:3px}
+  .rank-list{display:flex;flex-direction:column;gap:8px}
+  .rk{display:flex;align-items:center;gap:12px;padding:13px 14px;border:1px solid var(--line);
+    border-radius:2px;background:rgba(242,233,216,.03)}
+  .rk.top1{border-color:var(--kin);background:rgba(201,162,39,.09)}
+  .rk.top2{border-color:rgba(192,192,192,.5)}
+  .rk.top3{border-color:rgba(176,141,87,.5)}
+  .rk .pos{font-size:18px;font-weight:900;width:30px;text-align:center;color:var(--washi-dim)}
+  .rk.top1 .pos{color:var(--kin-bright)}
+  .rk .nm{flex:1;font-size:15px;font-weight:700}
+  .rk .ct{font-size:20px;font-weight:900;color:var(--kin)}
+  .rk .ct span{font-size:11px;color:var(--washi-dim);margin-left:2px}
+  .rk .bar{height:4px;background:var(--shu);border-radius:2px;margin-top:7px}
+  .empty{text-align:center;color:var(--washi-dim);font-size:13px;padding:40px 0;line-height:1.9}
+
+  .foot-actions{margin-top:20px;display:flex;flex-direction:column;gap:10px}
+  .mini{font-size:11px;color:rgba(216,201,168,.45);text-align:center;margin-top:14px;letter-spacing:.05em;line-height:1.7}
+  .back{font-size:13px;color:var(--kin);background:none;border:none;font-family:inherit;cursor:pointer;
+    padding:6px;margin-bottom:14px;align-self:flex-start;letter-spacing:.08em}
+  .demo-tag{align-self:center;font-size:10px;letter-spacing:.2em;color:var(--kin);
+    background:rgba(13,10,7,.6);border:1px solid var(--line);border-radius:20px;padding:4px 12px;margin-bottom:10px}
+
+  /* QR screen */
+  #qrbox{background:var(--washi);padding:16px;border-radius:4px;width:fit-content;margin:0 auto}
+  .qr-url{font-family:monospace;font-size:12px;color:var(--kin);word-break:break-all;
+    text-align:center;margin:14px 0;background:rgba(242,233,216,.04);border:1px solid var(--line);
+    padding:10px;border-radius:2px}
+</style>
+</head>
+<body>
+<div class="stage">
+
+  <!-- ===== 0. INTRO ===== -->
+  <section class="screen active" id="s-intro">
+    <div class="crest">
+      <span class="banner">奈良市 もちいどのセンター街</span>
+      <h1>おらが<span class="han">町</span>合戦</h1>
+      <div class="sub">― あなたの足跡で、商店街を盛り上げろ ―</div>
+    </div>
+    <div class="intro-body">
+      <div class="seal"><span>戦</span></div>
+      <p class="pitch">
+        この街に来た者は、みな<b>いずれかの軍</b>に属する。<br>
+        あなたの<b>本拠地</b>を登録すれば、その地の兵が一人増える。<br>
+        集まった兵が多い軍ほど、<b>上位</b>へ。<br>
+        さあ、おらが町の名を刻め。
+      </p>
+      <button class="btn" onclick="go('s-name')">参戦する</button>
+      <button class="btn ghost" onclick="go('s-rank')">戦況を見る</button>
+    </div>
+    <p class="mini">※ 仮データ版のデモ。22軍の区分け・町境界・報酬は本番で差し替えます。</p>
+  </section>
+
+  <!-- ===== 1. NICKNAME ===== -->
+  <section class="screen" id="s-name">
+    <button class="back" onclick="go('s-intro')">‹ もどる</button>
+    <div class="step-head">
+      <div class="eyebrow">其の一</div><h2>名を名乗れ</h2>
+      <p>戦況ボードに表示される名前です。本名でなくてかまいません。</p>
+      <div class="progress"><i class="on"></i><i></i><i></i></div>
+    </div>
+    <div class="field">
+      <label class="fld">ニックネーム</label>
+      <input class="txt" id="in-nick" maxlength="16" placeholder="例：もちい太郎" oninput="checkNick()">
+    </div>
+    <div style="flex:1"></div>
+    <button class="btn" id="nick-next" disabled onclick="go('s-origin')">次へ</button>
+  </section>
+
+  <!-- ===== 2. ORIGIN ===== -->
+  <section class="screen" id="s-origin">
+    <button class="back" onclick="go('s-name')">‹ もどる</button>
+    <div class="step-head">
+      <div class="eyebrow">其の二</div><h2>本拠地はどこか</h2>
+      <p>あなたの「おらが町」を選んでください。</p>
+      <div class="progress"><i class="on"></i><i class="on"></i><i></i></div>
+    </div>
+    <div class="choices">
+      <div class="choice" onclick="pickOrigin(this,'city')">
+        <div class="num">①</div><div><div class="t1">奈良市内</div><div class="t2">地図から町を選んで22軍へ</div></div></div>
+      <div class="choice" onclick="pickOrigin(this,'ken')">
+        <div class="num">②</div><div><div class="t1">奈良県内（奈良市外）</div><div class="t2">県内の市町村から選択</div></div></div>
+      <div class="choice" onclick="pickOrigin(this,'out')">
+        <div class="num">③</div><div><div class="t1">奈良県外</div><div class="t2">他の都道府県から選択</div></div></div>
+      <div class="choice" onclick="pickOrigin(this,'abroad')">
+        <div class="num">④</div><div><div class="t1">海外（渡来軍）</div><div class="t2">遠方よりの参戦</div></div></div>
+    </div>
+    <div style="flex:1"></div>
+    <button class="btn" id="origin-next" disabled onclick="go('s-region')">次へ</button>
+  </section>
+
+  <!-- ===== 3. REGION (map for city / list for others) ===== -->
+  <section class="screen" id="s-region">
+    <button class="back" onclick="go('s-origin')">‹ もどる</button>
+    <div class="step-head" style="margin-bottom:14px">
+      <div class="eyebrow">其の三</div>
+      <h2 id="region-title">地域を選べ</h2>
+      <p id="region-desc">本拠地の地域を選んでください。</p>
+      <div class="progress"><i class="on"></i><i class="on"></i><i class="on"></i></div>
+    </div>
+    <p class="region-note" id="region-note"></p>
+
+    <!-- map mode -->
+    <div id="map-wrap">
+      <div class="demo-tag">仮データ ― ダミーの町区域です</div>
+      <div id="map"></div>
+      <div class="map-verdict" id="map-verdict"></div>
+    </div>
+
+    <!-- list mode -->
+    <div id="list-wrap"><div class="regions" id="region-grid"></div></div>
+
+    <div style="height:14px"></div>
+    <button class="btn gold" id="region-next" disabled onclick="enlist()">この地で参戦する</button>
+  </section>
+
+  <!-- ===== 4. VERDICT ===== -->
+  <section class="screen" id="s-verdict">
+    <div class="verdict">
+      <div class="ribbon">参 戦 完 了</div>
+      <div class="stamp">参</div>
+      <div>
+        <div style="font-size:13px;color:var(--washi-dim);margin-bottom:10px;letter-spacing:.2em">あなたが属するは</div>
+        <div class="army" id="v-army">―</div>
+      </div>
+      <div class="who"><b id="v-nick">―</b> どの<br><span id="v-from" style="font-size:13px"></span></div>
+      <p class="pitch" style="font-size:13px">あなたの一票が、この軍の力になりました。<br>仲間を増やして、頂を目指せ。</p>
+    </div>
+    <div class="foot-actions">
+      <button class="btn gold" onclick="go('s-rank')">戦況ボードを見る</button>
+      <button class="btn ghost" onclick="resetReg()">別の人として参戦する</button>
+    </div>
+  </section>
+
+  <!-- ===== 5. RANKING ===== -->
+  <section class="screen" id="s-rank">
+    <div class="crest" style="margin-bottom:18px">
+      <span class="banner">戦 況 ボ ー ド</span>
+      <h1 style="font-size:30px">軍勢ランキング</h1>
+    </div>
+    <div class="rank-totals">
+      <div><div class="v" id="t-total">0</div><div class="l">総 参 戦 数</div></div>
+      <div><div class="v" id="t-armies">0</div><div class="l">参 戦 軍 数</div></div>
+    </div>
+    <div class="rank-list" id="rank-list"></div>
+    <div class="foot-actions">
+      <button class="btn" onclick="go('s-name')">参戦する</button>
+      <button class="btn ghost" onclick="exportCSV()">集計データをCSVで保存（運営用）</button>
+      <button class="btn ghost" onclick="go('s-qr')">このページのQRを作る（運営用）</button>
+      <button class="btn ghost" onclick="go('s-intro')">トップへ</button>
+    </div>
+    <p class="mini">登録データはこの端末内に保存されています。本番では運営の集計表に連携予定です。</p>
+  </section>
+
+  <!-- ===== 6. QR ===== -->
+  <section class="screen" id="s-qr">
+    <button class="back" onclick="go('s-rank')">‹ もどる</button>
+    <div class="step-head">
+      <div class="eyebrow">運 営 用</div><h2>参戦QRコード</h2>
+      <p>このアプリを公開したURLを入力すると、来場者がスマホで読み取れる参戦用QRコードを作れます。</p>
+    </div>
+    <div class="field">
+      <label class="fld">公開URL</label>
+      <input class="txt" id="qr-input" placeholder="https://example.com/oragamachi"
+        value="" oninput="makeQR()">
+    </div>
+    <div id="qrbox"></div>
+    <div class="qr-url" id="qr-url" style="display:none"></div>
+    <button class="btn ghost" id="qr-dl" style="display:none;margin-top:14px" onclick="downloadQR()">QR画像を保存</button>
+    <p class="mini">※ いまアドレスバーに表示中のURLを使う場合は、下のボタンを押してください。</p>
+    <button class="btn ghost" onclick="useThisURL()">今開いているURLを使う</button>
+  </section>
+
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+/* ===== 仮：奈良市内 22軍 ===== */
+const ARMIES_22=[
+  "ならまち軍","きたまち軍","春日軍","高畑軍","佐保川軍","西大寺軍","学園前軍","富雄軍",
+  "西ノ京軍","郡山口軍","平城宮跡軍","あやめ池軍","押熊軍","右京軍","朱雀軍","登美ヶ丘軍",
+  "帯解軍","都祁軍","月ヶ瀬軍","柳生軍","東里軍","明治軍"];
+
+/* ===== 仮：地図上のダミー町区域（本番は GeoJSON 差し替え） ===== */
+const CENTER=[34.6800,135.8260];
+function box(lat,lng,dLat,dLng){return [[lat-dLat,lng-dLng],[lat-dLat,lng+dLng],[lat+dLat,lng+dLng],[lat+dLat,lng-dLng]];}
+const TOWNS=[
+  {town:"餅飯殿町",army:"ならまち軍",color:"#c0392b",coords:box(34.6800,135.8260,.0022,.0026)},
+  {town:"東向町",  army:"春日軍",    color:"#c9a227",coords:box(34.6830,135.8280,.0020,.0024)},
+  {town:"花芝町",  army:"きたまち軍",color:"#2c7a4a",coords:box(34.6855,135.8255,.0020,.0024)},
+  {town:"川上町",  army:"高畑軍",    color:"#7a4ac0",coords:box(34.6778,135.8305,.0022,.0026)},
+  {town:"今御門町",army:"ならまち軍",color:"#c0392b",coords:box(34.6772,135.8258,.0020,.0024)},
+  {town:"西寺林町",army:"佐保川軍",  color:"#2c5d7a",coords:box(34.6808,135.8222,.0022,.0024)},
+  {town:"南市町",  army:"高畑軍",    color:"#7a4ac0",coords:box(34.6760,135.8285,.0020,.0026)},
+  {town:"林小路町",army:"ならまち軍",color:"#c0392b",coords:box(34.6788,135.8235,.0020,.0022)},
+];
+
+const KEN=["大和郡山市","生駒市","天理市","橿原市","桜井市","香芝市","大和高田市","御所市",
+  "五條市","葛城市","宇陀市","斑鳩町","王寺町","三郷町","平群町","田原本町","明日香村","吉野町","その他県内"];
+const OUT=["大阪府","京都府","兵庫県","和歌山県","三重県","滋賀県","東京都","愛知県","福岡県",
+  "北海道","その他関西","その他関東","その他の地域"];
+const ABROAD=["アジア","ヨーロッパ","北米","南米","オセアニア","アフリカ","その他海外"];
+
+const reg={nick:"",origin:"",originLabel:"",region:"",army:""};
+const registrations=[];
+const ORIGIN_LABEL={city:"奈良市内",ken:"奈良県内（市外）",out:"奈良県外",abroad:"海外（渡来軍）"};
+
+let map=null, selectedPoly=null;
+
+function go(id){
+  if(id==='s-region') buildRegion();
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  window.scrollTo(0,0);
+  if(id==='s-rank') renderRank();
+  if(id==='s-region' && reg.origin==='city') setTimeout(initMap,80);
+}
+
+function checkNick(){
+  const v=document.getElementById('in-nick').value.trim();
+  reg.nick=v;
+  document.getElementById('nick-next').disabled=v.length===0;
+}
+function pickOrigin(el,o){
+  document.querySelectorAll('#s-origin .choice').forEach(c=>c.classList.remove('sel'));
+  el.classList.add('sel'); reg.origin=o; reg.originLabel=ORIGIN_LABEL[o];
+  document.getElementById('origin-next').disabled=false;
+}
+
+function buildRegion(){
+  const title=document.getElementById('region-title');
+  const desc=document.getElementById('region-desc');
+  const note=document.getElementById('region-note');
+  const mapWrap=document.getElementById('map-wrap');
+  const listWrap=document.getElementById('list-wrap');
+  reg.region='';reg.army='';
+  document.getElementById('region-next').disabled=true;
+
+  if(reg.origin==='city'){
+    title.textContent='おらが町を選べ';
+    desc.textContent='地図の自分の町をタップすると、所属する軍が決まります。';
+    note.innerHTML='※ 本番はここに<b style="color:var(--kin)">奈良市の町名境界</b>が乗ります（現在はダミー区域）。';
+    mapWrap.classList.add('on'); listWrap.classList.remove('on');
+    document.getElementById('map-verdict').innerHTML='';
+  } else {
+    mapWrap.classList.remove('on'); listWrap.classList.add('on');
+    let items=[];
+    if(reg.origin==='ken'){title.textContent='市町村を選べ';desc.textContent='奈良県内のどちらから来たか。';
+      note.innerHTML='※ 本番はここに<b style="color:var(--kin)">奈良県の地図</b>が入る予定です。';
+      items=KEN.map(k=>({label:k,army:k+'軍'}));}
+    else if(reg.origin==='out'){title.textContent='いずれの国か';desc.textContent='奈良県外のどちらから来たか。';
+      note.innerHTML='※ 本番はここに<b style="color:var(--kin)">日本地図</b>が入る予定です。';
+      items=OUT.map(k=>({label:k,army:k+'軍'}));}
+    else{title.textContent='いずれの地より来たか';desc.textContent='どの地域からの渡来か。';
+      note.innerHTML='※ 海外からの参戦は「渡来軍」として集計されます。';
+      items=ABROAD.map(k=>({label:k,army:'渡来・'+k+'軍'}));}
+    const grid=document.getElementById('region-grid'); grid.innerHTML='';
+    items.forEach(it=>{
+      const d=document.createElement('div'); d.className='region';
+      d.innerHTML=`<span class="rn">${it.label}</span>`;
+      d.onclick=()=>{
+        document.querySelectorAll('#region-grid .region').forEach(r=>r.classList.remove('sel'));
+        d.classList.add('sel'); reg.region=it.label; reg.army=it.army;
+        document.getElementById('region-next').disabled=false;
+      };
+      grid.appendChild(d);
+    });
+  }
+}
+
+function initMap(){
+  if(map){map.invalidateSize();return;}
+  map=L.map('map',{zoomControl:true}).setView(CENTER,16);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+    {maxZoom:19,attribution:'&copy; OpenStreetMap &copy; CARTO'}).addTo(map);
+  TOWNS.forEach(t=>{
+    const poly=L.polygon(t.coords,{color:t.color,weight:2,fillColor:t.color,fillOpacity:.35}).addTo(map);
+    poly.bindTooltip(t.town,{permanent:true,direction:'center',className:'town-tip'});
+    poly.on('click',()=>{
+      if(selectedPoly) selectedPoly.setStyle({fillOpacity:.35,weight:2});
+      poly.setStyle({fillOpacity:.7,weight:4}); selectedPoly=poly;
+      reg.region=t.town; reg.army=t.army;
+      document.getElementById('map-verdict').innerHTML=
+        `<div class="t">${t.town} に住むあなたは</div><div class="a">${t.army}</div>`;
+      document.getElementById('region-next').disabled=false;
+    });
+  });
+  setTimeout(()=>map.invalidateSize(),200);
+}
+
+function enlist(){
+  registrations.push({nick:reg.nick,originLabel:reg.originLabel,region:reg.region,army:reg.army,ts:new Date().toISOString()});
+  document.getElementById('v-army').textContent=reg.army;
+  document.getElementById('v-nick').textContent=reg.nick;
+  document.getElementById('v-from').textContent=`本拠地：${reg.originLabel}／${reg.region}`;
+  go('s-verdict');
+}
+
+function renderRank(){
+  const counts={}; registrations.forEach(r=>counts[r.army]=(counts[r.army]||0)+1);
+  const arr=Object.entries(counts).map(([army,n])=>({army,n})).sort((a,b)=>b.n-a.n);
+  document.getElementById('t-total').textContent=registrations.length;
+  document.getElementById('t-armies').textContent=arr.length;
+  const list=document.getElementById('rank-list');
+  if(!arr.length){list.innerHTML='<div class="empty">まだ参戦者がいません。<br>最初の足跡を残しましょう。</div>';return;}
+  const max=arr[0].n;
+  list.innerHTML=arr.map((x,i)=>{
+    const cls=i===0?'top1':i===1?'top2':i===2?'top3':'';
+    const pct=Math.max(8,Math.round(x.n/max*100));
+    const medal=i===0?'一':i===1?'二':i===2?'三':(i+1);
+    return `<div class="rk ${cls}"><div class="pos">${medal}</div>
+      <div class="nm">${x.army}<div class="bar" style="width:${pct}%"></div></div>
+      <div class="ct">${x.n}<span>人</span></div></div>`;
+  }).join('');
+}
+
+function resetReg(){
+  reg.nick='';reg.origin='';reg.originLabel='';reg.region='';reg.army='';
+  document.getElementById('in-nick').value='';
+  document.getElementById('nick-next').disabled=true;
+  document.getElementById('origin-next').disabled=true;
+  document.querySelectorAll('#s-origin .choice').forEach(c=>c.classList.remove('sel'));
+  go('s-name');
+}
+
+function exportCSV(){
+  if(!registrations.length){alert('まだ参戦データがありません。');return;}
+  const head=['登録日時','ニックネーム','本拠地カテゴリ','地域','所属軍'];
+  const rows=registrations.map(r=>[r.ts,r.nick,r.originLabel,r.region,r.army]);
+  const csv=[head,...rows].map(row=>row.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\r\n');
+  const blob=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8;'});
+  const url=URL.createObjectURL(blob); const a=document.createElement('a');
+  a.href=url;a.download='oragamachi_'+Date.now()+'.csv';a.click();URL.revokeObjectURL(url);
+}
+
+/* ===== QR ===== */
+let qrObj=null;
+function makeQR(){
+  const v=document.getElementById('qr-input').value.trim();
+  const box=document.getElementById('qrbox');
+  const urlEl=document.getElementById('qr-url');
+  const dl=document.getElementById('qr-dl');
+  box.innerHTML='';
+  if(!v){urlEl.style.display='none';dl.style.display='none';return;}
+  qrObj=new QRCode(box,{text:v,width:220,height:220,colorDark:'#1a1410',colorLight:'#f2e9d8',correctLevel:QRCode.CorrectLevel.M});
+  urlEl.textContent=v;urlEl.style.display='block';dl.style.display='block';
+}
+function useThisURL(){
+  document.getElementById('qr-input').value=window.location.href;
+  makeQR();
+}
+function downloadQR(){
+  const img=document.querySelector('#qrbox img')||document.querySelector('#qrbox canvas');
+  if(!img){alert('先にURLを入力してください。');return;}
+  let dataURL;
+  if(img.tagName==='CANVAS'){dataURL=img.toDataURL('image/png');}
+  else{dataURL=img.src;}
+  const a=document.createElement('a');a.href=dataURL;a.download='oragamachi_qr.png';a.click();
+}
+</script>
+</body>
+</html>
